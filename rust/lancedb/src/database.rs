@@ -37,6 +37,7 @@ use crate::table::{BaseTable, WriteOptions};
 use crate::view::ViewDescription;
 
 pub mod listing;
+#[cfg(feature = "namespace")]
 pub mod namespace;
 pub(crate) mod read_freshness;
 

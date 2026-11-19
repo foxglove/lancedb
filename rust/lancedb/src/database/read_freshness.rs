@@ -16,12 +16,16 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+#[cfg(feature = "namespace")]
+use std::time::Duration;
+use std::time::SystemTime;
 
+#[cfg(feature = "namespace")]
 use lance_namespace_impls::{DynamicContextProvider, OperationInfo};
 
 /// Provider context keys prefixed with `headers.` become HTTP headers (prefix
 /// stripped), so this emits the `x-lancedb-min-timestamp` header.
+#[cfg(feature = "namespace")]
 const MIN_TIMESTAMP_CONTEXT_KEY: &str = "headers.x-lancedb-min-timestamp";
 
 /// Per-table freshness baselines (keyed by namespace object id), shared between
@@ -29,6 +33,7 @@ const MIN_TIMESTAMP_CONTEXT_KEY: &str = "headers.x-lancedb-min-timestamp";
 pub type FreshnessBaselines = Arc<Mutex<HashMap<String, SystemTime>>>;
 
 /// `max(baseline, now - interval)`, or `None` when neither constraint applies.
+#[cfg(feature = "namespace")]
 fn compute_min_timestamp(
     baseline: Option<SystemTime>,
     interval: Option<Duration>,
@@ -64,6 +69,7 @@ pub struct TableFreshness {
 }
 
 impl TableFreshness {
+    #[cfg(feature = "namespace")]
     pub fn new(baselines: FreshnessBaselines, key: String) -> Self {
         Self { baselines, key }
     }
@@ -79,6 +85,7 @@ impl TableFreshness {
 /// Read ops that can be served stale and so carry the freshness floor.
 /// `list_table_versions` resolves "latest" for managed-versioning tables, so it
 /// is what makes `checkout_latest()` observe a prior write.
+#[cfg(feature = "namespace")]
 fn is_read_operation(operation: &str) -> bool {
     matches!(
         operation,
@@ -86,6 +93,7 @@ fn is_read_operation(operation: &str) -> bool {
     )
 }
 
+#[cfg(feature = "namespace")]
 /// Injects `x-lancedb-min-timestamp` on namespace reads, per addressed table.
 #[derive(Debug)]
 pub struct ReadFreshnessContextProvider {
@@ -93,6 +101,7 @@ pub struct ReadFreshnessContextProvider {
     read_consistency_interval: Option<Duration>,
 }
 
+#[cfg(feature = "namespace")]
 impl ReadFreshnessContextProvider {
     pub fn new(baselines: FreshnessBaselines, read_consistency_interval: Option<Duration>) -> Self {
         Self {
@@ -102,6 +111,7 @@ impl ReadFreshnessContextProvider {
     }
 }
 
+#[cfg(feature = "namespace")]
 impl DynamicContextProvider for ReadFreshnessContextProvider {
     fn provide_context(&self, info: &OperationInfo) -> HashMap<String, String> {
         if !is_read_operation(&info.operation) {
@@ -119,7 +129,7 @@ impl DynamicContextProvider for ReadFreshnessContextProvider {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "namespace"))]
 mod tests {
     use super::*;
 

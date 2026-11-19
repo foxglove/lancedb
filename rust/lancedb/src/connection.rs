@@ -1693,15 +1693,25 @@ impl ConnectBuilder {
         if self.request.uri.starts_with("db") {
             self.execute_remote()
         } else if self.request.manifest_enabled {
-            let internal = Arc::new(
-                ListingDatabase::connect_manifest_enabled_namespace_database(&self.request).await?,
-            );
-            Ok(Connection {
-                internal,
-                embedding_registry: self
-                    .embedding_registry
-                    .unwrap_or_else(|| Arc::new(MemoryRegistry::new())),
-            })
+            #[cfg(not(feature = "namespace"))]
+            {
+                Err(Error::NotSupported {
+                    message: "manifest_enabled requires the lancedb 'namespace' feature".into(),
+                })
+            }
+            #[cfg(feature = "namespace")]
+            {
+                let internal = Arc::new(
+                    ListingDatabase::connect_manifest_enabled_namespace_database(&self.request)
+                        .await?,
+                );
+                Ok(Connection {
+                    internal,
+                    embedding_registry: self
+                        .embedding_registry
+                        .unwrap_or_else(|| Arc::new(MemoryRegistry::new())),
+                })
+            }
         } else {
             let internal = Arc::new(ListingDatabase::connect_with_options(&self.request).await?);
             Ok(Connection {
@@ -1724,6 +1734,7 @@ pub fn connect(uri: &str) -> ConnectBuilder {
     ConnectBuilder::new(uri)
 }
 
+#[cfg(feature = "namespace")]
 use std::collections::HashSet;
 
 /// Operations that can be pushed down to the namespace server.
@@ -1739,6 +1750,7 @@ pub enum NamespaceClientPushdownOperation {
     CreateTable,
 }
 
+#[cfg(feature = "namespace")]
 pub struct ConnectNamespaceBuilder {
     ns_impl: String,
     properties: HashMap<String, String>,
@@ -1750,6 +1762,7 @@ pub struct ConnectNamespaceBuilder {
     pushdown_operations: HashSet<NamespaceClientPushdownOperation>,
 }
 
+#[cfg(feature = "namespace")]
 impl ConnectNamespaceBuilder {
     fn new(ns_impl: &str, properties: HashMap<String, String>) -> Self {
         Self {
@@ -1900,6 +1913,7 @@ impl ConnectNamespaceBuilder {
 /// * `ns_impl` - The namespace implementation to use (e.g., "dir" for directory-based, "rest" for REST API)
 /// * `properties` - Configuration properties for the namespace implementation
 /// ```
+#[cfg(feature = "namespace")]
 pub fn connect_namespace(
     ns_impl: &str,
     properties: HashMap<String, String>,

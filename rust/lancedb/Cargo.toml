@@ -48,7 +48,7 @@ lance-linalg = { workspace = true }
 lance-encoding = { workspace = true }
 lance-arrow = { workspace = true }
 lance-namespace = { workspace = true }
-lance-namespace-impls = { workspace = true }
+lance-namespace-impls = { workspace = true, optional = true }
 metrics = { workspace = true, optional = true }
 metrics-util = { workspace = true, optional = true }
 moka = { workspace = true }
@@ -136,7 +136,11 @@ pprof = { version = "0.14", features = ["flamegraph"] }
 
 
 [features]
-default = []
+default = ["namespace"]
+# Namespace-backed databases (`connect_namespace`, `manifest_enabled`, and
+# child-namespace operations on a listing database). Disabling this drops
+# `lance-namespace-impls`, a large crate on the critical path of the build.
+namespace = ["dep:lance-namespace-impls"]
 # Local SQL computed columns and materialized-view creation/refresh.
 # Remote clients and shared server primitives do not require this feature.
 experimental-functions = []
@@ -146,27 +150,27 @@ aws = [
     "dep:aws-smithy-types",
     "lance/aws",
     "lance-io/aws",
-    "lance-namespace-impls/dir-aws",
+    "lance-namespace-impls?/dir-aws",
     "object_store/aws",
 ]
-oss = ["lance/oss", "lance-io/oss", "lance-namespace-impls/dir-oss"]
-gcs = ["lance/gcp", "lance-io/gcp", "lance-namespace-impls/dir-gcp"]
+oss = ["lance/oss", "lance-io/oss", "lance-namespace-impls?/dir-oss"]
+gcs = ["lance/gcp", "lance-io/gcp", "lance-namespace-impls?/dir-gcp"]
 azure = [
     "lance/azure",
     "lance-io/azure",
-    "lance-namespace-impls/dir-azure",
-    "lance-namespace-impls/credential-vendor-azure",
+    "lance-namespace-impls?/dir-azure",
+    "lance-namespace-impls?/credential-vendor-azure",
 ]
 cos = ["lance/tencent", "lance-io/tencent"]
 goosefs = [
     "lance/goosefs",
     "lance-io/goosefs",
-    "lance-namespace-impls/dir-goosefs",
+    "lance-namespace-impls?/dir-goosefs",
 ]
 huggingface = [
     "lance/huggingface",
     "lance-io/huggingface",
-    "lance-namespace-impls/dir-huggingface",
+    "lance-namespace-impls?/dir-huggingface",
 ]
 dynamodb = ["lance/dynamodb", "aws"]
 remote = [
@@ -180,6 +184,7 @@ remote = [
     "dep:base64",
     "dep:webbrowser",
     "dep:fs4",
+    "namespace",
     "lance-namespace-impls/rest",
 ]
 # Publish LanceDB's internal metrics (currently object store request counts,

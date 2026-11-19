@@ -21,6 +21,7 @@ use snafu::ResultExt;
 use crate::blob::ensure_blob_storage_version;
 use crate::connection::ConnectRequest;
 use crate::database::ReadConsistency;
+#[cfg(feature = "namespace")]
 use crate::database::namespace::LanceNamespaceDatabase;
 use crate::error::{CreateDirSnafu, Error, Result};
 use crate::io::object_store::MirroringObjectStoreWrapper;
@@ -259,6 +260,7 @@ pub struct ListingDatabase {
     session: Arc<lance::session::Session>,
 
     // Namespace-backed database for child namespace operations
+    #[cfg(feature = "namespace")]
     namespace_database: Arc<LanceNamespaceDatabase>,
 }
 
@@ -302,6 +304,7 @@ const MIRRORED_STORE: &str = "mirroredStore";
 
 /// A connection to LanceDB
 impl ListingDatabase {
+    #[cfg(feature = "namespace")]
     pub(crate) fn build_namespace_client_properties(
         uri: &str,
         storage_options: &HashMap<String, String>,
@@ -315,6 +318,7 @@ impl ListingDatabase {
         properties
     }
 
+    #[cfg(feature = "namespace")]
     pub(crate) fn build_manifest_enabled_namespace_client_properties(
         uri: &str,
         storage_options: &HashMap<String, String>,
@@ -333,6 +337,7 @@ impl ListingDatabase {
         properties
     }
 
+    #[cfg(feature = "namespace")]
     async fn connect_namespace_database(
         uri: &str,
         storage_options: HashMap<String, String>,
@@ -371,6 +376,7 @@ impl ListingDatabase {
         url.to_string()
     }
 
+    #[cfg(feature = "namespace")]
     async fn prepare_namespace_root(
         uri: &str,
         storage_options: &HashMap<String, String>,
@@ -454,6 +460,7 @@ impl ListingDatabase {
         }
     }
 
+    #[cfg(feature = "namespace")]
     pub(crate) async fn connect_manifest_enabled_namespace_database(
         request: &ConnectRequest,
     ) -> Result<LanceNamespaceDatabase> {
@@ -598,6 +605,7 @@ impl ListingDatabase {
                     None => None,
                 };
 
+                #[cfg(feature = "namespace")]
                 let namespace_database = Self::connect_namespace_database(
                     &storage_base_uri,
                     options.storage_options.clone(),
@@ -618,6 +626,7 @@ impl ListingDatabase {
                     storage_options_provider: None,
                     new_table_config: options.new_table_config,
                     session,
+                    #[cfg(feature = "namespace")]
                     namespace_database,
                 })
             }
@@ -638,6 +647,7 @@ impl ListingDatabase {
         path: &str,
         read_consistency_interval: Option<std::time::Duration>,
         new_table_config: NewTableConfig,
+        #[cfg_attr(not(feature = "namespace"), allow(unused_variables))]
         namespace_client_properties: HashMap<String, String>,
         session: Option<Arc<lance::session::Session>>,
     ) -> Result<Self> {
@@ -652,6 +662,7 @@ impl ListingDatabase {
             Self::try_create_dir(path).context(CreateDirSnafu { path })?;
         }
 
+        #[cfg(feature = "namespace")]
         let namespace_database = Self::connect_namespace_database(
             path,
             HashMap::new(),
@@ -672,6 +683,7 @@ impl ListingDatabase {
             storage_options_provider: None,
             new_table_config,
             session,
+            #[cfg(feature = "namespace")]
             namespace_database,
         })
     }
@@ -730,8 +742,16 @@ impl ListingDatabase {
         Ok(uri)
     }
 
-    fn namespace_database(&self) -> Arc<LanceNamespaceDatabase> {
-        self.namespace_database.clone()
+    #[cfg(feature = "namespace")]
+    fn namespace_database(&self) -> Result<Arc<dyn Database>> {
+        Ok(self.namespace_database.clone())
+    }
+
+    #[cfg(not(feature = "namespace"))]
+    fn namespace_database(&self) -> Result<Arc<dyn Database>> {
+        Err(Error::NotSupported {
+            message: "namespace operations require the lancedb 'namespace' feature".into(),
+        })
     }
 
     async fn drop_tables(&self, names: Vec<String>) -> Result<()> {
@@ -901,7 +921,7 @@ impl Database for ListingDatabase {
         &self,
         request: ListNamespacesRequest,
     ) -> Result<ListNamespacesResponse> {
-        self.namespace_database().list_namespaces(request).await
+        self.namespace_database()?.list_namespaces(request).await
     }
 
     fn uri(&self) -> &str {
@@ -924,24 +944,24 @@ impl Database for ListingDatabase {
         &self,
         request: CreateNamespaceRequest,
     ) -> Result<CreateNamespaceResponse> {
-        self.namespace_database().create_namespace(request).await
+        self.namespace_database()?.create_namespace(request).await
     }
 
     async fn drop_namespace(&self, request: DropNamespaceRequest) -> Result<DropNamespaceResponse> {
-        self.namespace_database().drop_namespace(request).await
+        self.namespace_database()?.drop_namespace(request).await
     }
 
     async fn describe_namespace(
         &self,
         request: DescribeNamespaceRequest,
     ) -> Result<DescribeNamespaceResponse> {
-        self.namespace_database().describe_namespace(request).await
+        self.namespace_database()?.describe_namespace(request).await
     }
 
     #[allow(deprecated)]
     async fn table_names(&self, request: TableNamesRequest) -> Result<Vec<String>> {
         if !request.namespace_path.is_empty() {
-            return self.namespace_database().table_names(request).await;
+            return self.namespace_database()?.table_names(request).await;
         }
         // Only child directories can be tables, the same rule `list_tables` lists by: a
         // loose object named like a table is not one, and a name handed back for it is a
@@ -985,7 +1005,7 @@ impl Database for ListingDatabase {
     /// so clients should not rely on it.
     async fn list_tables(&self, request: ListTablesRequest) -> Result<ListTablesResponse> {
         if request.id.as_ref().map(|v| !v.is_empty()).unwrap_or(false) {
-            return self.namespace_database().list_tables(request).await;
+            return self.namespace_database()?.list_tables(request).await;
         }
         let limit = request.limit.map(|limit| limit.max(0) as usize);
         let dir_suffix = format!(".{LANCE_EXTENSION}");
@@ -1041,7 +1061,7 @@ impl Database for ListingDatabase {
 
     async fn create_table(&self, request: CreateTableRequest) -> Result<Arc<dyn BaseTable>> {
         if !request.namespace_path.is_empty() {
-            return self.namespace_database().create_table(request).await;
+            return self.namespace_database()?.create_table(request).await;
         }
         // Use provided location if available, otherwise derive from table name
         let table_uri = match request.location.clone() {
@@ -1171,7 +1191,7 @@ impl Database for ListingDatabase {
 
     async fn open_table(&self, mut request: OpenTableRequest) -> Result<Arc<dyn BaseTable>> {
         if !request.namespace_path.is_empty() {
-            return self.namespace_database().open_table(request).await;
+            return self.namespace_database()?.open_table(request).await;
         }
         // Use provided location if available, otherwise derive from table name
         let table_uri = match request.location.clone() {
@@ -1268,7 +1288,7 @@ impl Database for ListingDatabase {
     async fn drop_table(&self, name: &str, namespace_path: &[String]) -> Result<()> {
         if !namespace_path.is_empty() {
             return self
-                .namespace_database()
+                .namespace_database()?
                 .drop_table(name, namespace_path)
                 .await;
         }
@@ -1280,7 +1300,7 @@ impl Database for ListingDatabase {
         // Check if namespace parameter is provided
         if !namespace_path.is_empty() {
             return self
-                .namespace_database()
+                .namespace_database()?
                 .drop_all_tables(namespace_path)
                 .await;
         }
@@ -1293,11 +1313,11 @@ impl Database for ListingDatabase {
     }
 
     async fn namespace_client(&self) -> Result<Arc<dyn lance_namespace::LanceNamespace>> {
-        self.namespace_database.namespace_client().await
+        self.namespace_database()?.namespace_client().await
     }
 
     async fn namespace_client_config(&self) -> Result<(String, HashMap<String, String>)> {
-        self.namespace_database.namespace_client_config().await
+        self.namespace_database()?.namespace_client_config().await
     }
 }
 

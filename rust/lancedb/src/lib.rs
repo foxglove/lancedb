@@ -217,7 +217,9 @@ use std::{fmt::Display, str::FromStr};
 use serde::{Deserialize, Serialize};
 
 pub use blob::{BlobRangeRequest, blob, is_blob};
-pub use connection::{ConnectNamespaceBuilder, Connection};
+#[cfg(feature = "namespace")]
+pub use connection::ConnectNamespaceBuilder;
+pub use connection::Connection;
 pub use error::{Error, JobFailure, Result};
 pub use function::FunctionVersion;
 pub use job::Job;
@@ -396,6 +398,7 @@ impl Display for ApproxMode {
 /// Connect to a database
 pub use connection::connect;
 /// Connect to a namespace-backed database
+#[cfg(feature = "namespace")]
 pub use connection::connect_namespace;
 
 /// Re-export Lance Session and ObjectStoreRegistry for custom session creation
